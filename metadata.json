@@ -1,0 +1,13 @@
+{
+  "name": "VisionTrack Pro: AI Face Recognition System",
+  "description": "Smart employee tracking system using Gemini 1.5 Flash Vision for real-time face recognition, attendance monitoring, and security alerts.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "AI Face Recognition",
+    "Real-time Attendance Dashboard",
+    "Security Alerts",
+    "Multi-tenant Organization Management"
+  ]
+}

@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── HELPERS ──────────────────────────────────────────────────────────────
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOrgAdmin(orgId) {
+      return isSignedIn() && 
+        get(/databases/$(database)/documents/organizations/$(orgId)/employees/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOrgManager(orgId) {
+      return isSignedIn() && 
+        get(/databases/$(database)/documents/organizations/$(orgId)/employees/$(request.auth.uid)).data.role in ['admin', 'manager'];
+    }
+
+    function isOrgMember(orgId) {
+      return isSignedIn() && 
+        exists(/databases/$(database)/documents/organizations/$(orgId)/employees/$(request.auth.uid));
+    }
+
+    // ── VALIDATION HELPERS ───────────────────────────────────────────────────
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['employeeId', 'name', 'email', 'orgId', 'role', 'status']) &&
+             data.keys().size() <= 15 &&
+             data.employeeId is string && data.employeeId.size() <= 50 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.orgId is string &&
+             data.role in ['employee', 'manager', 'admin'] &&
+             data.status in ['active', 'inactive', 'on_leave'];
+    }
+
+    function isValidAttendanceLog(data) {
+      return data.keys().hasAll(['employeeId', 'orgId', 'date']) &&
+             data.employeeId is string &&
+             data.orgId is string &&
+             data.date is string &&
+             data.confidence is number &&
+             (data.status == null || data.status in ['on_time', 'late', 'early_exit', 'absent']);
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['orgId', 'alertType', 'timestamp']) &&
+             data.orgId is string &&
+             data.alertType in ['unknown_face', 'restricted_area', 'camera_tamper'] &&
+             data.timestamp is timestamp;
+    }
+
+    // ── MATCH BLOCKS ─────────────────────────────────────────────────────────
+
+    match /organizations/{orgId} {
+      allow read: if isSignedIn();
+      allow write: if false; // System-only or manual admin
+
+      match /employees/{empId} {
+        allow get: if isSignedIn() && (empId == request.auth.uid || isOrgMember(orgId));
+        allow list: if isSignedIn() && isOrgMember(orgId) && resource.data.orgId == orgId;
+        
+        allow create: if isOrgAdmin(orgId) && isValidEmployee(incoming()) && incoming().orgId == orgId;
+        
+        allow update: if isOrgAdmin(orgId) && isValidEmployee(incoming()) && (
+          // Immortal fields
+          incoming().orgId == existing().orgId &&
+          incoming().employeeId == existing().employeeId &&
+          // Action: Update Status/Role
+          incoming().diff(existing()).affectedKeys().hasAny(['status', 'role', 'designation', 'department', 'shiftStart', 'shiftEnd'])
+        );
+        
+        allow delete: if isOrgAdmin(orgId);
+
+        match /private/biometrics {
+          allow get: if isOrgAdmin(orgId);
+          allow write: if isOrgAdmin(orgId);
+        }
+      }
+
+      match /attendance/{logId} {
+        allow get: if isSignedIn() && isOrgMember(orgId);
+        allow list: if isSignedIn() && isOrgMember(orgId) && resource.data.orgId == orgId;
+        
+        // Only admins/managers can log attendance manually or system triggers it
+        allow create: if isOrgManager(orgId) && isValidAttendanceLog(incoming()) && incoming().orgId == orgId;
+        allow update: if isOrgManager(orgId) && isValidAttendanceLog(incoming()) && (
+          incoming().employeeId == existing().employeeId &&
+          incoming().orgId == existing().orgId &&
+          // Action: Log Exit
+          incoming().diff(existing()).affectedKeys().hasOnly(['exitTime', 'exitCamera', 'workingHours', 'status'])
+        );
+      }
+
+      match /alerts/{alertId} {
+        allow read: if isOrgManager(orgId);
+        allow create: if isSignedIn(); // Cameras (mapped to users) can create alerts
+        allow update: if isOrgManager(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['isResolved']);
+      }
+    }
+  }
+}

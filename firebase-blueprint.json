@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Represents a company or organization using the tracking system.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "contact": { "type": "string" },
+        "logo": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "isActive"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Represents an individual employee within an organization.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["employee", "manager", "admin"] },
+        "status": { "type": "string", "enum": ["active", "inactive", "on_leave"] },
+        "shiftStart": { "type": "string" },
+        "shiftEnd": { "type": "string" },
+        "profileImage": { "type": "string" },
+        "orgId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "name", "email", "orgId", "role"]
+    },
+    "BiometricData": {
+      "title": "Biometric Data",
+      "description": "Sensitive facial embedding data used for recognition.",
+      "type": "object",
+      "properties": {
+        "embedding": { "type": "array", "items": { "type": "number" } },
+        "imagesCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["embedding"]
+    },
+    "AttendanceLog": {
+      "title": "Attendance Log",
+      "description": "Daily record of employee entry and exit.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "orgId": { "type": "string" },
+        "date": { "type": "string", "format": "date" },
+        "entryTime": { "type": "string", "format": "date-time" },
+        "exitTime": { "type": "string", "format": "date-time" },
+        "entryCamera": { "type": "string" },
+        "exitCamera": { "type": "string" },
+        "confidence": { "type": "number" },
+        "status": { "type": "string", "enum": ["on_time", "late", "early_exit", "absent"] },
+        "workingHours": { "type": "number" }
+      },
+      "required": ["employeeId", "orgId", "date"]
+    },
+    "SecurityAlert": {
+      "title": "Security Alert",
+      "description": "Alert triggered by unknown face or unauthorized access.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string" },
+        "alertType": { "type": "string", "enum": ["unknown_face", "restricted_area", "camera_tamper"] },
+        "location": { "type": "string" },
+        "snapshot": { "type": "string" },
+        "isResolved": { "type": "boolean" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "alertType", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": "Organization",
+      "description": "Root organization document."
+    },
+    "/organizations/{orgId}/employees/{empId}": {
+      "schema": "Employee",
+      "description": "Employee profile within an organization."
+    },
+    "/organizations/{orgId}/employees/{empId}/private/biometrics": {
+      "schema": "BiometricData",
+      "description": "Sensitive biometric embeddings."
+    },
+    "/organizations/{orgId}/attendance/{logId}": {
+      "schema": "AttendanceLog",
+      "description": "Daily attendance logs for the organization."
+    },
+    "/organizations/{orgId}/alerts/{alertId}": {
+      "schema": "SecurityAlert",
+      "description": "Real-time security alerts for the organization."
+    }
+  }
+}
